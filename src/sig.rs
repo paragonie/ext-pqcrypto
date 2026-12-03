@@ -46,6 +46,7 @@ macro_rules! define_sig_variant {
                     .map_err(PhpException::from_message)
             }
 
+            #[php(sensitive(bytes))]
             pub fn fromBytes(bytes: Binary<u8>) -> PhpResult<Self> {
                 let expected = <$ops>::seed_len();
                 if bytes.len() != expected {
@@ -119,6 +120,7 @@ macro_rules! define_sig_variant {
                 Ok(ht)
             }
 
+            #[php(sensitive(seed))]
             pub fn keypairFromSeed(
                 seed: Binary<u8>,
             ) -> PhpResult<ZBox<ZendHashTable>> {
@@ -505,6 +507,7 @@ impl SlhDsa {
         Ok(ht)
     }
 
+    #[php(sensitive(bytes))]
     pub fn importSigningKey(
         &self,
         bytes: Binary<u8>,

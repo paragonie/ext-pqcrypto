@@ -23,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php-version: ["8.1", "8.2", "8.3", "8.4", "8.5"]
+        php-version: ["8.1", "8.2", "8.3", "8.4", "8.5", "8.6"]
         phpts: [nts, ts]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -91,7 +91,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        php-version: ["8.1", "8.2", "8.3", "8.4", "8.5"]
+        php-version: ["8.1", "8.2", "8.3", "8.4", "8.5", "8.6"]
         phpts: [nts, ts]
         include:
           - php-version: "8.1"
@@ -104,6 +104,8 @@ jobs:
             compiler: vs17
           - php-version: "8.5"
             compiler: vs17
+          - php-version: "8.6"
+            compiler: vs18
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
