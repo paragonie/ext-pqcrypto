@@ -1,10 +1,10 @@
 [package]
 name = "php-ext-pqcrypto"
-version = "0.3.3"
+version = "0.4.0"
 edition = "2021"
 publish = true
 description = "PHP extension for post-quantum cryptography (ML-KEM, X-Wing, ML-DSA, SLH-DSA)"
-license = "MIT"
+license = "ISC"
 repository = "https://github.com/paragonie/ext-pqcrypto"
 authors = ["Paragon Initiative Enterprises"]
 
