@@ -13,9 +13,18 @@ name = "pqcrypto"
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
-ext-php-rs = "0.16.4"
+ext-php-rs = "0.17.0"
 ml-kem = "=0.3.4"
 ml-dsa = "=0.1.2"
 slh-dsa = "=0.2.0-rc.5"
 x-wing = { version = "=0.1.1", features = ["getrandom", "zeroize"] }
 rand = "0.10.3"
+
+# Optimize tests because debug crypto is too slow
+[profile.test]
+opt-level = 3
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true
