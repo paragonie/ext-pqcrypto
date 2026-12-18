@@ -1,14 +1,21 @@
 .PHONY: build install clean test lint
 
-EXT_PATH := $(shell pwd)/target/release/libpqcrypto.dylib
-PHP_EXTENSION_DIR := $(shell php-config --extension-dir)
-PHP_INI_DIR := $(shell php-config --ini-dir 2>/dev/null || echo "/etc/php.d")
+CARGO_FLAGS ?=
+ifeq ($(OS),Windows_NT)
+EXT_PATH := $(CURDIR)/target/release/pqcrypto.dll
+else ifeq ($(shell uname -s),Darwin)
+EXT_PATH := $(CURDIR)/target/release/libpqcrypto.dylib
+else
+EXT_PATH := $(CURDIR)/target/release/libpqcrypto.so
+endif
+PHP_EXTENSION_DIR = $(shell php-config --extension-dir)
+PHP_INI_DIR = $(shell php-config --ini-dir 2>/dev/null || echo "/etc/php.d")
 
 build:
-	cargo build --release
+	cargo build --release $(CARGO_FLAGS)
 
 lint: build
-	cargo clippy --release -- -D warnings
+	cargo clippy --release $(CARGO_FLAGS) -- -D warnings
 	php -l stubs/PQCrypto.php
 
 test: build

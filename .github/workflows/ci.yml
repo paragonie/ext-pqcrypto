@@ -51,6 +51,7 @@ jobs:
           echo "LIBCLANG_PATH=/usr/lib/llvm-18/lib" >> "$GITHUB_ENV"
 
       - run: cargo test
+      - run: cargo test --features aws-lc-rs
 
   php-tests:
     runs-on: ${{ matrix.os }}
@@ -99,6 +100,10 @@ jobs:
         run: |
           EXT=$(pwd)/target/release/libpqcrypto.so
           php -d "extension=${EXT}" vendor/bin/phpunit
+
+      - name: Run PHPUnit with AWS-LC
+        if: runner.os == 'Linux' && matrix.php-version == '8.4'
+        run: make test CARGO_FLAGS="--features aws-lc-rs"
 
       - name: Run PHPUnit (Windows)
         if: runner.os == 'Windows'
