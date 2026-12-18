@@ -5,7 +5,7 @@ use ext_php_rs::prelude::*;
 use ext_php_rs::types::ZendHashTable;
 
 trait SigOps {
-    fn generate() -> (Vec<u8>, Vec<u8>);
+    fn generate() -> Result<(Vec<u8>, Vec<u8>), String>;
     fn keypair_from_seed(seed: &[u8]) -> Result<(Vec<u8>, Vec<u8>), String>;
     fn sign(seed: &[u8], msg: &[u8]) -> Result<Vec<u8>, String>;
     fn verify(
@@ -107,7 +107,8 @@ macro_rules! define_sig_variant {
         impl $algo {
             pub fn generateKeypair(
             ) -> PhpResult<ZBox<ZendHashTable>> {
-                let (seed, vk_bytes) = <$ops>::generate();
+                let (seed, vk_bytes) = <$ops>::generate()
+                    .map_err(PhpException::from_message)?;
                 let sk = $sk { seed };
                 let vk = $vk { bytes: vk_bytes };
                 let mut ht = ZendHashTable::new();
@@ -142,7 +143,15 @@ macro_rules! define_sig_variant {
     };
 }
 
-mod mldsa_ops {
+#[cfg(feature = "aws-lc-rs")]
+mod aws_lc;
+#[cfg(feature = "aws-lc-rs")]
+use aws_lc as mldsa_ops;
+#[cfg(not(feature = "aws-lc-rs"))]
+use rustcrypto as mldsa_ops;
+
+#[cfg(any(not(feature = "aws-lc-rs"), test))]
+mod rustcrypto {
     use super::SigOps;
     use ml_dsa::signature::{Signer, Verifier};
 
@@ -151,13 +160,13 @@ mod mldsa_ops {
             pub struct $ops;
 
             impl SigOps for $ops {
-                fn generate() -> (Vec<u8>, Vec<u8>) {
+                fn generate() -> Result<(Vec<u8>, Vec<u8>), String> {
                     use ml_dsa::{Generate, Keypair, SigningKey};
                     let kp = SigningKey::<$param>::generate();
                     let seed = kp.to_seed().to_vec();
                     let vk_enc = kp.verifying_key().encode();
                     let vk_s: &[u8] = &vk_enc;
-                    (seed, vk_s.to_vec())
+                    Ok((seed, vk_s.to_vec()))
                 }
 
                 fn keypair_from_seed(
@@ -554,7 +563,7 @@ mod tests {
     };
 
     fn run_sig_test<T: SigOps>(seed_len: usize, vk_len: usize) {
-        let (seed, vk) = T::generate();
+        let (seed, vk) = T::generate().unwrap();
         assert_eq!(seed.len(), seed_len);
         assert_eq!(vk.len(), vk_len);
 
@@ -562,6 +571,8 @@ mod tests {
         assert!(T::verify(&vk, &sig, b"test msg").unwrap());
         assert!(!T::verify(&vk, &sig, b"wrong").unwrap());
         assert!(T::sign(b"short", b"msg").is_err());
+        assert!(T::verify(&vk, b"short", b"msg").is_err());
+        assert!(T::verify(&vk, &vec![0xff; sig.len()], b"msg").is_err());
 
         let (seed2, vk2) = T::keypair_from_seed(&seed).unwrap();
         assert_eq!(seed, seed2);
@@ -570,6 +581,28 @@ mod tests {
         let sig2 = T::sign(&seed2, b"seed kp test").unwrap();
         assert!(T::verify(&vk2, &sig2, b"seed kp test").unwrap());
         assert!(T::keypair_from_seed(b"short").is_err());
+    }
+
+    #[cfg(feature = "aws-lc-rs")]
+    #[test]
+    fn mldsa_interoperability() {
+        use super::rustcrypto;
+
+        fn check<A: SigOps, B: SigOps>() {
+            let seed = [42; 32];
+            let msg = b"test\0message";
+            let (sk, vk) = A::keypair_from_seed(&seed).unwrap();
+            assert_eq!(sk, seed);
+            assert_eq!(B::keypair_from_seed(&seed).unwrap(), (sk, vk.clone()));
+            let sig_a = A::sign(&seed, msg).unwrap();
+            let sig_b = B::sign(&seed, msg).unwrap();
+            assert!(B::verify(&vk, &sig_a, msg).unwrap());
+            assert!(A::verify(&vk, &sig_b, msg).unwrap());
+        }
+
+        check::<MlDsa44Ops, rustcrypto::MlDsa44Ops>();
+        check::<MlDsa65Ops, rustcrypto::MlDsa65Ops>();
+        check::<MlDsa87Ops, rustcrypto::MlDsa87Ops>();
     }
 
     #[test]

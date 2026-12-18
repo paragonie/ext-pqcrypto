@@ -18,6 +18,23 @@ final class MLDSATest extends TestCase
     }
 
     #[DataProvider('variantProvider')]
+    public function testKeypairFromSeed(
+        string $class,
+        int $seedLen,
+        int $vkLen,
+        int $sigLen
+    ): void {
+        [$sk, $vk] = $class::generateKeypair();
+        $seed = $sk->bytes();
+        [$restored, $public] = $class::keypairFromSeed($seed);
+        $this->assertSame($seed, $restored->bytes());
+        $this->assertSame($vk->bytes(), $public->bytes());
+
+        $this->expectException(\Exception::class);
+        $class::keypairFromSeed($seed . "\0");
+    }
+
+    #[DataProvider('variantProvider')]
     public function testKeygenSizes(
         string $class,
         int $seedLen,

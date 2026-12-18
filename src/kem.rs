@@ -139,14 +139,32 @@ macro_rules! define_kem_variant {
 
 mod mlkem_ops {
     use super::KemOps;
-    use ml_kem::kem::{
-        Decapsulate, Encapsulate, Generate, KeyExport, KeyInit,
-    };
+    #[cfg(feature = "aws-lc-rs")]
+    use aws_lc_rs::kem as aws;
+    #[cfg(not(feature = "aws-lc-rs"))]
+    use ml_kem::kem::{Decapsulate, Encapsulate};
+    use ml_kem::kem::{Generate, KeyExport, KeyInit};
+
+    // The PHP private key is always the seed. AWS-LC only imports expanded
+    // ML-KEM keys, so keep the expanded encoding local to this conversion.
+    #[cfg(feature = "aws-lc-rs")]
+    #[allow(deprecated)] // ExpandedKeyEncoding is needed for interoperability.
+    fn import_key(
+        algorithm: &'static aws::Algorithm,
+        dk: &impl ml_kem::ExpandedKeyEncoding,
+    ) -> Result<aws::DecapsulationKey, String> {
+        use zeroize::Zeroize;
+
+        let mut expanded = dk.to_expanded_bytes();
+        let key = aws::DecapsulationKey::new(algorithm, &expanded);
+        expanded.as_mut_slice().zeroize();
+        key.map_err(|_| "ML-KEM private key import failed".to_string())
+    }
 
     macro_rules! impl_mlkem {
         (
             $ops:ident, $dk_ty:ty, $ek_ty:ty,
-            $seed_len:literal, $ek_len:literal
+            $seed_len:literal, $ek_len:literal, $aws_alg:ident
         ) => {
             pub struct $ops;
 
@@ -180,6 +198,18 @@ mod mlkem_ops {
                     Ok((seed.to_vec(), ek_s.to_vec()))
                 }
 
+                #[cfg(feature = "aws-lc-rs")]
+                fn encapsulate(
+                    ek_bytes: &[u8],
+                ) -> Result<(Vec<u8>, Vec<u8>), String> {
+                    let ek = aws::EncapsulationKey::new(&aws::$aws_alg, ek_bytes)
+                        .map_err(|e| format!("Invalid encapsulation key: {e}"))?;
+                    let (ct, ss) = ek.encapsulate()
+                        .map_err(|_| "ML-KEM encapsulation failed".to_string())?;
+                    Ok((ss.as_ref().to_vec(), ct.as_ref().to_vec()))
+                }
+
+                #[cfg(not(feature = "aws-lc-rs"))]
                 fn encapsulate(
                     ek_bytes: &[u8],
                 ) -> Result<(Vec<u8>, Vec<u8>), String> {
@@ -208,13 +238,13 @@ mod mlkem_ops {
                             "Invalid seed length".to_string()
                         })?;
                     let dk = <$dk_ty>::new(seed_key);
-                    let ss = dk.decapsulate_slice(ct).map_err(
-                        |_| {
-                            "Invalid ciphertext length".to_string()
-                        },
-                    )?;
-                    let ss_s: &[u8] = &ss;
-                    Ok(ss_s.to_vec())
+                    #[cfg(feature = "aws-lc-rs")]
+                    let ss = import_key(&aws::$aws_alg, &dk)?.decapsulate(ct.into());
+                    #[cfg(not(feature = "aws-lc-rs"))]
+                    let ss = dk.decapsulate_slice(ct);
+                    let ss = ss.map_err(|_| "Invalid ciphertext length".to_string())?;
+                    let bytes: &[u8] = ss.as_ref();
+                    Ok(bytes.to_vec())
                 }
 
                 fn seed_len() -> usize {
@@ -233,21 +263,24 @@ mod mlkem_ops {
         ml_kem::DecapsulationKey512,
         ml_kem::EncapsulationKey512,
         64,
-        800
+        800,
+        ML_KEM_512
     );
     impl_mlkem!(
         MlKem768Ops,
         ml_kem::DecapsulationKey768,
         ml_kem::EncapsulationKey768,
         64,
-        1184
+        1184,
+        ML_KEM_768
     );
     impl_mlkem!(
         MlKem1024Ops,
         ml_kem::DecapsulationKey1024,
         ml_kem::EncapsulationKey1024,
         64,
-        1568
+        1568,
+        ML_KEM_1024
     );
 }
 
@@ -403,6 +436,36 @@ mod tests {
 
     #[test]
     fn mlkem1024() { run_kem_test::<MlKem1024Ops>(64, 1568); }
+
+    #[cfg(feature = "aws-lc-rs")]
+    #[test]
+    fn mlkem_interoperability() {
+        use ml_kem::kem::{Decapsulate, Encapsulate};
+
+        macro_rules! check {
+            ($ops:ty, $key:ty) => {{
+                let seed = [42; 64];
+                let dk = <$key>::from_seed(seed.into());
+                let (_, ek) = <$ops>::keypair_from_seed(&seed).unwrap();
+                let (ss, ct) = <$ops>::encapsulate(&ek).unwrap();
+                assert_eq!(ss, dk.decapsulate_slice(&ct).unwrap().as_slice());
+
+                let (mut ct, ss) = dk.encapsulation_key().encapsulate_with_rng(&mut rand::rng());
+                assert_eq!(<$ops>::decapsulate(&seed, &ct).unwrap(), ss.as_slice());
+
+                // A modified, correctly sized ciphertext must give the same
+                // implicit rejection secret in both implementations.
+                ct[0] ^= 1;
+                let rejected = <$ops>::decapsulate(&seed, &ct).unwrap();
+                assert_ne!(rejected, ss.as_slice());
+                assert_eq!(rejected, dk.decapsulate(&ct).as_slice());
+            }};
+        }
+
+        check!(MlKem512Ops, ml_kem::DecapsulationKey512);
+        check!(MlKem768Ops, ml_kem::DecapsulationKey768);
+        check!(MlKem1024Ops, ml_kem::DecapsulationKey1024);
+    }
 
     #[test]
     fn xwing() { run_kem_test::<XWingOps>(32, 1216); }

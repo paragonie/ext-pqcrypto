@@ -18,6 +18,24 @@ final class MLKemTest extends TestCase
     }
 
     #[DataProvider('variantProvider')]
+    public function testKeypairFromSeed(
+        string $class,
+        int $seedLen,
+        int $ekLen,
+        int $ctLen,
+        int $ssLen
+    ): void {
+        [$sk, $pk] = $class::generateKeypair();
+        $seed = $sk->bytes();
+        [$restored, $public] = $class::keypairFromSeed($seed);
+        $this->assertSame($seed, $restored->bytes());
+        $this->assertSame($pk->bytes(), $public->bytes());
+
+        $this->expectException(\Exception::class);
+        $class::keypairFromSeed($seed . "\0");
+    }
+
+    #[DataProvider('variantProvider')]
     public function testKeygenSizes(
         string $class,
         int $seedLen,

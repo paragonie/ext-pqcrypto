@@ -6,8 +6,9 @@
 [![Downloads](https://img.shields.io/packagist/dt/paragonie/ext-pqcrypto.svg)](https://packagist.org/packages/paragonie/ext-pqcrypto)
 [![crates.io](https://img.shields.io/crates/v/php-ext-pqcrypto.svg?logo=rust)](https://crates.io/crates/php-ext-pqcrypto)
 
-A PHP extension (written in Rust) that exposes post-quantum cryptography algorithms from the 
-[RustCrypto](https://github.com/RustCrypto) project.
+A PHP extension written in Rust that provides post-quantum cryptography using
+[RustCrypto](https://github.com/RustCrypto) by default, with optional
+[aws-lc-rs](https://github.com/aws/aws-lc-rs) support.
 
 Implements [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final) (ML-KEM), [FIPS 204](https://csrc.nist.gov/pubs/fips/204/final)
 (ML-DSA), [FIPS 205](https://csrc.nist.gov/pubs/fips/205/final) (SLH-DSA), and [X-Wing](https://datatracker.ietf.org/doc/draft-connolly-cfrg-xwing-kem/)
@@ -32,6 +33,19 @@ After installing, add `extension=pqcrypto` to your `php.ini`, then run:
 ```php
 var_dump(extension_loaded('pqcrypto')); // bool(true)
 ```
+
+### Optional AWS-LC backend
+
+Select AWS-LC at build time with the `aws-lc-rs` Cargo feature. This build also needs a C compiler and may require 
+[additional platform tools](https://aws.github.io/aws-lc-rs/requirements/index.html).
+
+```shell
+cargo build --release --features aws-lc-rs
+cargo test --features aws-lc-rs
+```
+
+With Make, run `make test CARGO_FLAGS="--features aws-lc-rs"` to build and run
+the PHP suite. Pass the same flags to `make install`, which rebuilds the extension.
 
 ## Usage
 
