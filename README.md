@@ -17,7 +17,7 @@ Implements [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final) (ML-KEM), [FIPS
 ## Requirements
 
 * PHP >= 8.1
-* Rust toolchain (rustc >= 1.85, **nightly**)
+* Rust **nightly** (the locked dependencies require rustc >= 1.95)
 * `php-config` in PATH (for ext-php-rs build)
 
 ## Building
